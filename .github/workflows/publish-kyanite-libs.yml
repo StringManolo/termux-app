@@ -1,0 +1,81 @@
+
+name: Publish Kyanite Termux Libraries
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build Termux libraries
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "ndk;29.0.14206865"
+
+      - name: Build libraries
+        run: |
+          gradle --no-daemon \
+            :terminal-emulator:assembleRelease \
+            :terminal-view:assembleRelease \
+            --stacktrace
+
+      - name: Collect AAR files
+        run: |
+          mkdir -p dist
+
+          cp terminal-emulator/build/outputs/aar/terminal-emulator-release.aar \
+            dist/terminal-emulator.aar
+
+          cp terminal-view/build/outputs/aar/terminal-view-release.aar \
+            dist/terminal-view.aar
+
+          cd dist
+          sha256sum *.aar > SHA256SUMS
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: kyanite-libs-${{ github.run_number }}-${{ github.run_attempt }}
+          name: Kyanite Libraries ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          generate_release_notes: false
+          body: |
+            KyaniteAndroid Termux libraries.
+
+            Source commit: ${{ github.sha }}
+
+            Architectures:
+            - arm64-v8a
+            - armeabi-v7a
+
+            Built from this repository using Android NDK 29.0.14206865.
+          files: |
+            dist/terminal-emulator.aar
+            dist/terminal-view.aar
+            dist/SHA256SUMS
+          fail_on_unmatched_files: true
+
